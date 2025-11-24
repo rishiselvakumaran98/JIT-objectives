@@ -129,5 +129,69 @@ Modify Poppins backend prompts in `backend/prompts.py`:
 - `EXPERT_GENERATION_PROMPT`: Expert persona creation
 - `TOOL_DESIGN_PROMPT`: Tool concept generation
 
+## JIT Objective Router
+The **JIT Objective Router** is an intelligent background agent that passively monitors user activity to infer their "Just-In-Time" objectives and automatically provide assistance.
+
+### How it Works
+1.  **Passive Monitoring**: The extension watches for:
+    *   **URL Changes**: When you navigate to a new page.
+    *   **Idleness**: When you stop interacting for 5 seconds (mouse/scroll stop).
+2.  **Context Capture**: It captures a screenshot and the visible text of the page.
+3.  **Objective Inference**: The Poppins backend (`/router`) analyzes the context to determine your goal.
+4.  **Adaptive Modality**: It selects one of 4 output modalities to help you:
+    *   **HIGHLIGHT_ELEMENT**: Draws a pulsating red border around a specific element (e.g., "Search bar").
+    *   **SHOW_ASSISTANCE**: Displays a text overlay with a summary or explanation.
+    *   **INJECT_WIDGET**: Injects a custom HTML/JS widget (e.g., "Data Extractor" for charts).
+    *   **EXECUTE_ACTIONS**: Automatically performs clicks or typing (e.g., "Fill form").
+
+### Technical Architecture
+*   **Debugger API Execution**: To bypass strict Content Security Policies (CSP) that block inline scripts, the extension uses the `chrome.debugger` API.
+    *   Widgets send their code to the background script.
+    *   The background script attaches the debugger and executes the code in the page context via `Runtime.evaluate`.
+*   **Shadow DOM Traversal**: The router uses a `deepQuerySelector` to find elements inside Shadow DOMs (common in modern apps like Voyager).
+*   **Vega/Vega-Lite Support**: Specialized logic detects Vega visualizations to extract raw data directly from the `__vega__` property.
+
+### Verification Steps
+
+#### 1. Test Passive Trigger (Idleness)
+1.  Open any webpage (e.g., a news article or a complex dashboard).
+2.  Stop moving your mouse and typing for **5 seconds**.
+3.  Open the browser console (F12 -> Console) to see logs:
+    *   You should see: `Idle detected... triggering Router...`
+    *   Then: `Router Decision: { objective: "...", modality: "..." }`
+
+#### 2. Test Output Modalities
+Since the router uses GPT-4o to decide, you can try to "force" specific modalities by simulating different contexts:
+
+**Modality A: Highlight Element ("Navigation")**
+*   **Context**: Go to a search page (e.g., Google) and stare at the search bar.
+*   **Expected Result**: The router should infer you want to search.
+*   **Visual**: A red pulsating border should appear around the search bar.
+
+**Modality B: Show Assistance ("Understanding")**
+*   **Context**: Go to a dense text page (e.g., a Terms of Service or Wikipedia article).
+*   **Expected Result**: The router should infer you are reading/understanding.
+*   **Visual**: A "JIT Assistance" overlay should appear in the top-right with a summary.
+
+**Modality C: Inject Widget ("Generative Tool")**
+*   **Context**: Go to a page with a static image of a chart or table (or use Voyager).
+*   **Expected Result**: The router might infer you want to extract data.
+*   **Visual**: A custom HTML widget (e.g., a data extractor or calculator) should appear in the bottom-right.
+
+**Modality D: Execute Actions ("Automation")**
+*   **Context**: Go to a simple form (e.g., a contact form).
+*   **Expected Result**: The router might infer you want to fill it.
+*   **Visual**: You should see the form fields being filled automatically.
+
+## Troubleshooting
+### JIT Router Not Triggering
+*   Ensure the backend is running (`uvicorn main:app --reload`).
+*   Check if you are "idle" (stop moving mouse for 5s).
+*   Check the console for `[Background] URL changed...` or `[Content Script] Idle detected`.
+
+### Widget Script Errors
+*   If a widget fails to run, check the console for `[Content Script] Script exception`.
+*   Ensure the **"Started debugging this browser"** banner is visible (required for script execution).
+
 ## License
 MIT
