@@ -234,6 +234,17 @@ function injectWidget(html) {
   container.style.flexDirection = 'column';
   container.style.border = '1px solid #e0e0e0';
 
+  // For React components: Create mount point in regular DOM (not shadow DOM)
+  // This allows React (running in page context) to access it
+  const reactMountPoint = document.createElement('div');
+  reactMountPoint.id = '__jit_react_mount__';
+  reactMountPoint.style.padding = '20px';
+  reactMountPoint.style.background = '#ffffff';
+  reactMountPoint.style.borderRadius = '12px';
+  reactMountPoint.style.minHeight = '100px';
+  container.appendChild(reactMountPoint);
+
+  // Also keep shadow DOM for non-React widgets
   const shadow = container.attachShadow({ mode: 'open' });
 
   // Inject some base styles into shadow DOM
@@ -246,6 +257,7 @@ function injectWidget(html) {
   shadow.appendChild(style);
 
   const contentWrapper = document.createElement('div');
+  contentWrapper.id = 'widget-content';
   contentWrapper.className = 'widget-content';
   contentWrapper.innerHTML = html;
   shadow.appendChild(contentWrapper);
@@ -254,16 +266,100 @@ function injectWidget(html) {
 
   // Execute scripts found in the HTML by sending them to the Background Script
   // The Background Script uses chrome.debugger to execute code in the Page Context, bypassing CSP.
+  // Execute scripts found in the HTML by sending them to the Background Script
+  // The Background Script uses chrome.debugger to execute code in the Page Context, bypassing CSP.
   const scripts = contentWrapper.querySelectorAll('script');
+
+  // Helper to fetch library content
+  const fetchLib = async (path) => {
+    const url = chrome.runtime.getURL(path);
+    const response = await fetch(url);
+    return await response.text();
+  };
+
+  const executeReactWidget = async (componentCode) => {
+    try {
+      const [reactLib, reactDomLib, babelLib] = await Promise.all([
+        fetchLib('libs/react.js'),
+        fetchLib('libs/react-dom.js'),
+        fetchLib('libs/babel.js')
+      ]);
+
+      // STEP 1: First, ensure mount point exists in page context
+      const mountPointSetupCode = `
+        window.__JIT_WIDGET_MOUNT_POINT__ = document.getElementById('__jit_react_mount__');
+        if (window.__JIT_WIDGET_MOUNT_POINT__) {
+          console.log('[JIT] React mount point found:', window.__JIT_WIDGET_MOUNT_POINT__);
+        } else {
+          console.error('[JIT] React mount point NOT found!');
+        }
+      `;
+
+      chrome.runtime.sendMessage({ type: 'EXECUTE_CODE', code: mountPointSetupCode });
+
+      // STEP 2: Wait a bit, then inject React
+      await new Promise(r => setTimeout(r, 100));
+
+      const safeComponentCode = JSON.stringify(componentCode).replace(/\$/g, '\\$');
+      const payload = reactLib + ';\n' + reactDomLib + ';\n' + babelLib + ';\n' + `
+        // 2. Define Component Code (JSX)
+        const componentCode = ${safeComponentCode};
+
+       // 3. Compile and Mount
+       try {
+         console.log('[JIT] Starting React compilation...');
+         // Compile JSX
+         const compiledCode = Babel.transform(componentCode, { presets: ['react'] }).code;
+         console.log('[JIT] Babel compilation successful');
+
+         // Create Component Function
+         const createComponent = new Function('React', 'ReactDOM', \`
+             \${compiledCode}
+             return GenerativeTool;
+           \`);
+           
+           console.log('[JIT] Component function created');
+           const GenerativeTool = createComponent(React, ReactDOM);
+           console.log('[JIT] Component instantiated:', GenerativeTool);
+           
+           // Find Mount Point - Use global reference exposed by content script
+           const rootEl = window.__JIT_WIDGET_MOUNT_POINT__;
+           console.log('[JIT] Mount point:', rootEl);
+           if (rootEl) {
+             console.log('[JIT] Creating React root...');
+             const root = ReactDOM.createRoot(rootEl);
+             console.log('[JIT] React root created, rendering...');
+             // Pass empty data for now, or extract data here
+             root.render(React.createElement(GenerativeTool, { data: {} }));
+             console.log('[JIT] React render called successfully!');
+           } else {
+             console.error("[JIT] React mount point not found!");
+           }
+         } catch (e) {
+           console.error("[JIT] React Widget Error:", e);
+           console.error("[JIT] Error stack:", e.stack);
+         }
+      `;
+
+      chrome.runtime.sendMessage({ type: 'EXECUTE_CODE', code: payload });
+
+    } catch (err) {
+      console.error("Failed to prepare React widget:", err);
+    }
+  };
+
   scripts.forEach(oldScript => {
     const code = oldScript.textContent;
-
-    // Remove from Shadow DOM to avoid "inline script blocked" errors there
     oldScript.remove();
 
-    // Send to background for execution
     if (code.trim()) {
-      chrome.runtime.sendMessage({ type: 'EXECUTE_CODE', code: code });
+      // Check if it looks like a React component (heuristic)
+      if (code.includes('React.useState') || code.includes('return (')) {
+        executeReactWidget(code);
+      } else {
+        // Fallback to standard execution
+        chrome.runtime.sendMessage({ type: 'EXECUTE_CODE', code: code });
+      }
     }
   });
 

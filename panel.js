@@ -38,34 +38,40 @@ function showView(view) {
 
 // Capture context (screenshot + text)
 async function captureContext() {
-  const tabId = chrome.devtools.inspectedWindow.tabId;
-  
-  // Capture screenshot
+  // 1. Capture Screenshot via Background Script (chrome.tabs is not available in panel)
   let screenshot = null;
   try {
     screenshot = await new Promise((resolve) => {
-      chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 60 }, resolve);
+      chrome.runtime.sendMessage({ type: 'CAPTURE_SCREENSHOT' }, (response) => {
+        resolve(response ? response.screenshotUrl : null);
+      });
     });
   } catch (e) {
     console.warn('Screenshot failed:', e);
   }
 
-  // Capture text context
-  const textContext = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: () => {
-      return {
+  // 2. Capture Text via DevTools API (chrome.scripting is not available in panel)
+  const textContext = await new Promise((resolve) => {
+    chrome.devtools.inspectedWindow.eval(`
+      ({
         title: document.title,
         url: window.location.href,
         selection: window.getSelection().toString(),
         visibleText: document.body.innerText ? document.body.innerText.substring(0, 3000) : ''
-      };
-    }
+      })
+    `, (result, isException) => {
+      if (isException) {
+        console.warn('Text capture failed:', isException);
+        resolve({ title: '', url: '', selection: '', visibleText: '' });
+      } else {
+        resolve(result);
+      }
+    });
   });
 
   return {
     screenshot,
-    text: textContext[0].result
+    text: textContext
   };
 }
 
@@ -75,7 +81,7 @@ induceBtn.addEventListener('click', async () => {
     induceBtn.disabled = true;
     setStatus('Capturing context...');
     state.context = await captureContext();
-    
+
     setStatus('Inducing objectives...');
     const resp = await fetch(`${API_BASE}/induce`, {
       method: 'POST',
@@ -169,7 +175,7 @@ async function generateTools() {
 
 function renderDetailView() {
   detailView.innerHTML = '';
-  
+
   // Back button
   const backBtn = document.createElement('button');
   backBtn.className = 'back-btn';
@@ -198,7 +204,7 @@ function renderDetailView() {
     const tabs = document.createElement('div');
     tabs.className = 'tabs';
     tabs.style.marginTop = '12px';
-    
+
     const expertsTab = document.createElement('button');
     expertsTab.textContent = 'Experts';
     expertsTab.className = state.mode === 'experts' ? 'active' : '';
@@ -206,7 +212,7 @@ function renderDetailView() {
       state.mode = 'experts';
       generateExperts();
     };
-    
+
     const toolsTab = document.createElement('button');
     toolsTab.textContent = 'Tools';
     toolsTab.className = state.mode === 'tools' ? 'active' : '';
@@ -214,14 +220,14 @@ function renderDetailView() {
       state.mode = 'tools';
       generateTools();
     };
-    
+
     tabs.appendChild(expertsTab);
     tabs.appendChild(toolsTab);
     detailView.appendChild(tabs);
 
     const listContainer = document.createElement('div');
     listContainer.style.marginTop = '12px';
-    
+
     if (state.mode === 'experts') {
       state.experts.forEach(expert => {
         const card = document.createElement('div');
@@ -255,7 +261,7 @@ function renderDetailView() {
 async function selectExpert(expert) {
   state.activeItem = { type: 'expert', data: expert, feedback: null };
   renderActiveItemDetail();
-  
+
   try {
     setStatus('Getting expert feedback...');
     const resp = await fetch(`${API_BASE}/get_expert_feedback`, {
@@ -281,10 +287,10 @@ async function selectExpert(expert) {
 async function selectTool(tool) {
   state.activeItem = { type: 'tool', data: tool, code: null };
   renderActiveItemDetail();
-  
+
   try {
     setStatus('Generating tool code...');
-    const resp = await fetch(`${API_BASE}/generate_tool_code`, {
+    const resp = await fetch(`${API_BASE}/generate_react_tool`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -320,7 +326,7 @@ function renderActiveItemDetail() {
   const container = document.createElement('div');
   container.className = 'detail-view';
   container.style.marginTop = '8px';
-  
+
   const header = document.createElement('div');
   header.className = 'detail-header';
   const title = document.createElement('h3');
@@ -338,13 +344,18 @@ function renderActiveItemDetail() {
       content.innerHTML = '<span class="loading">Writing feedback...</span>';
     }
   } else {
+    // Generative React Tool
     if (state.activeItem.code) {
-      const iframe = document.createElement('iframe');
-      iframe.className = 'tool-frame';
-      iframe.srcdoc = state.activeItem.code;
-      iframe.sandbox = 'allow-scripts';
+      const reactRoot = document.createElement('div');
+      reactRoot.id = 'react-root';
       content.innerHTML = '';
-      content.appendChild(iframe);
+      content.appendChild(reactRoot);
+
+      try {
+        renderReactTool(state.activeItem.code, state.context, reactRoot);
+      } catch (err) {
+        content.innerHTML = `<div class="error">Render Error: ${err.message}</div>`;
+      }
     } else {
       content.innerHTML = '<span class="loading">Generating tool code...</span>';
     }
@@ -353,6 +364,30 @@ function renderActiveItemDetail() {
   container.appendChild(content);
   detailView.appendChild(container);
   showView(detailView);
+}
+
+function renderReactTool(code, contextData, rootElement) {
+  try {
+    // 1. Compile JSX to JS using Babel
+    const compiled = Babel.transform(code, { presets: ['react'] }).code;
+
+    // 2. Wrap in a function to execute and get the component
+    // We pass React and ReactDOM to ensure they are available
+    const createComponent = new Function('React', 'ReactDOM', `
+      ${compiled}
+      return GenerativeTool;
+    `);
+
+    const GenerativeTool = createComponent(React, ReactDOM);
+
+    // 3. Mount the component
+    const root = ReactDOM.createRoot(rootElement);
+    root.render(React.createElement(GenerativeTool, { data: contextData }));
+
+  } catch (err) {
+    console.error("React Render Error:", err);
+    throw err;
+  }
 }
 
 // Mark/Unmark page functionality

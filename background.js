@@ -23,6 +23,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       runRouter(sender.tab.id);
     }
   }
+  if (msg.type === 'CAPTURE_SCREENSHOT') {
+    chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 60 }, (screenshotUrl) => {
+      sendResponse({ screenshotUrl });
+    });
+    return true; // async
+  }
 });
 
 // Passive Trigger: URL Change
@@ -53,7 +59,7 @@ async function runRouter(tabId) {
     });
 
     // 3. Call Backend Router
-    const response = await fetch('http://localhost:8000/router', {
+    const response = await fetch('http://127.0.0.1:8000/router', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

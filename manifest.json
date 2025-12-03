@@ -3,6 +3,18 @@
   "name": "DevTools JIT Objectives DOM Marker",
   "version": "0.1.0",
   "description": "Minimal devtools panel combining JIT objectives and DOM actionable element labeling.",
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "libs/react.js",
+        "libs/react-dom.js",
+        "libs/babel.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
   "permissions": [
     "scripting",
     "activeTab",
