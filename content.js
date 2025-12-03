@@ -285,62 +285,94 @@ function injectWidget(html) {
         fetchLib('libs/babel.js')
       ]);
 
-      // STEP 1: First, ensure mount point exists in page context
-      const mountPointSetupCode = `
-        window.__JIT_WIDGET_MOUNT_POINT__ = document.getElementById('__jit_react_mount__');
-        if (window.__JIT_WIDGET_MOUNT_POINT__) {
-          console.log('[JIT] React mount point found:', window.__JIT_WIDGET_MOUNT_POINT__);
-        } else {
-          console.error('[JIT] React mount point NOT found!');
-        }
+      // STEP 1: Verify libs and setup mount point
+      const mountSetupCode = `
+        (function() {
+          console.log('[JIT] Checking libraries...');
+          if (!window.React) console.error('[JIT] React missing!');
+          if (!window.ReactDOM) console.error('[JIT] ReactDOM missing!');
+          if (!window.Babel) console.error('[JIT] Babel missing!');
+
+          const container = document.getElementById('jit-widget-container');
+          if (!container) {
+            console.error('[JIT] Container not found!');
+            return;
+          }
+
+          // Use Shadow DOM for isolation
+          let shadow = container.shadowRoot;
+          if (!shadow) {
+             // If shadow doesn't exist (it should be created by content script), we can't create it here easily if it's already attached?
+             // Actually content script created it.
+             console.error('[JIT] Shadow root not found on container!');
+             // Fallback to regular DOM if shadow is missing (shouldn't happen if open)
+             return;
+          }
+
+          let mountPoint = shadow.getElementById('widget-content');
+          if (!mountPoint) {
+             console.log('[JIT] Creating mount point in shadow DOM...');
+             mountPoint = document.createElement('div');
+             mountPoint.id = 'widget-content';
+             shadow.appendChild(mountPoint);
+          }
+          
+          window.__JIT_SHADOW_MOUNT__ = mountPoint;
+          console.log('[JIT] Mount point set:', mountPoint);
+        })();
       `;
 
-      chrome.runtime.sendMessage({ type: 'EXECUTE_CODE', code: mountPointSetupCode });
+      await chrome.runtime.sendMessage({ type: 'EXECUTE_CODE', code: mountSetupCode });
 
-      // STEP 2: Wait a bit, then inject React
-      await new Promise(r => setTimeout(r, 100));
+      console.log('[Content Script] Mount setup sent, waiting 500ms before injecting React...');
+      await new Promise(r => setTimeout(r, 500));
+      console.log('[Content Script] Injecting React render code...');
 
+      // STEP 2: Inject and Render React Component
       const safeComponentCode = JSON.stringify(componentCode).replace(/\$/g, '\\$');
       const payload = reactLib + ';\n' + reactDomLib + ';\n' + babelLib + ';\n' + `
-        // 2. Define Component Code (JSX)
-        const componentCode = ${safeComponentCode};
-
-       // 3. Compile and Mount
        try {
-         console.log('[JIT] Starting React compilation...');
-         // Compile JSX
-         const compiledCode = Babel.transform(componentCode, { presets: ['react'] }).code;
-         console.log('[JIT] Babel compilation successful');
-
-         // Create Component Function
+         console.log('[JIT] Starting React Render Sequence...');
+         
+         // 1. Get mount point
+         const rootEl = window.__JIT_SHADOW_MOUNT__;
+         console.log('[JIT] Mount point retrieved:', rootEl);
+         if (!rootEl) throw new Error("Mount point not found");
+         
+         const root = ReactDOM.createRoot(rootEl);
+         console.log('[JIT] React root created');
+         
+         // 2. Compile User Component
+         console.log('[JIT] Compiling component...');
+         const componentSrc = ${safeComponentCode};
+         const compiled = Babel.transform(componentSrc, { presets: ['react'] }).code;
+         console.log('[JIT] Compilation successful');
+         
+         // 3. Create Component Factory
          const createComponent = new Function('React', 'ReactDOM', \`
-             \${compiledCode}
-             return GenerativeTool;
-           \`);
-           
-           console.log('[JIT] Component function created');
-           const GenerativeTool = createComponent(React, ReactDOM);
-           console.log('[JIT] Component instantiated:', GenerativeTool);
-           
-           // Find Mount Point - Use global reference exposed by content script
-           const rootEl = window.__JIT_WIDGET_MOUNT_POINT__;
-           console.log('[JIT] Mount point:', rootEl);
-           if (rootEl) {
-             console.log('[JIT] Creating React root...');
-             const root = ReactDOM.createRoot(rootEl);
-             console.log('[JIT] React root created, rendering...');
-             // Pass empty data for now, or extract data here
-             root.render(React.createElement(GenerativeTool, { data: {} }));
-             console.log('[JIT] React render called successfully!');
-           } else {
-             console.error("[JIT] React mount point not found!");
-           }
-         } catch (e) {
-           console.error("[JIT] React Widget Error:", e);
-           console.error("[JIT] Error stack:", e.stack);
-         }
+            \${compiled}
+            // Ensure we return the component
+            return GenerativeTool; 
+         \`);
+         
+         const GenerativeTool = createComponent(React, ReactDOM);
+         console.log('[JIT] Component created:', typeof GenerativeTool);
+
+         // 4. Render
+         console.log('[JIT] Calling render...');
+         root.render(React.createElement(GenerativeTool));
+         console.log('[JIT] Render complete!');
+         
+       } catch (e) {
+         console.error("[JIT] Render Error:", e);
+         console.error("[JIT] Error stack:", e.stack);
+         // Render error message to UI
+         const rootEl = window.__JIT_SHADOW_MOUNT__;
+         if (rootEl) rootEl.innerHTML = '<div style="color:red; padding:10px">Render Error: ' + e.message + '</div>';
+       }
       `;
 
+      console.log('[Content Script] Sending React payload to debugger, length:', payload.length);
       chrome.runtime.sendMessage({ type: 'EXECUTE_CODE', code: payload });
 
     } catch (err) {
