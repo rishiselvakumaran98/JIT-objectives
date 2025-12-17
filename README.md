@@ -2,40 +2,57 @@
 
 Chrome DevTools extension combining:
 - TaxyAI-style DevTools panel UI
-- **Poppins backend integration** for JIT objective induction with LLM-powered experts and tools
+- **Agentic UI backend integration** for JIT routing + widget generation (timeline, key facts, charts, tables)
 - GPT-4V-Act enhanced actionable element labeling with multi-rect detection
 
 ## Features
-1. **🔮 Induce Objectives**: Captures page context (screenshot + text) and calls Poppins backend to generate JIT objectives
-2. **👥 Expert Generation**: Select an objective to get AI-generated expert personas with feedback
-3. **🛠️ Tool Generation**: Generate interactive HTML tools for selected objectives
-4. **🏷️ Mark Page**: Enhanced DOM labeling with multi-rect support, center-point validation, and random HSL colors
-5. **Action History**: Track objectives, experts, tools, and labeling operations
+### Agentic UI Backend (router + widgets)
+1. **🔮 JIT Router**: Passively captures page context (screenshot + text) and calls the Agentic UI backend (`/router`) to infer intent and propose widgets
+2. **🧩 Widget Injection**: Renders widgets like timeline, key facts, charts, and tables from backend responses (`/widget/generate` / `/widget/generate-specific`)
+3. **🏷️ Mark Page**: Enhanced DOM labeling with multi-rect support, center-point validation, and random HSL colors
+4. **Action History**: Track routing decisions, widget injections, and labeling operations
+
+### Legacy Poppins Flow (experts + tools)
+1. **🔮 Induce Objectives (legacy)**: Calls the older Poppins-style `/induce` endpoint to generate JIT objectives
+2. **👥 Expert Generation (legacy)**: Objective → AI-generated expert personas with feedback
+3. **🛠️ Tool Generation (legacy)**: Objective → tool concepts → generated HTML tools
 
 ## Prerequisites
 
-### 1. Clone Poppins Backend
+### 1. Clone Agentic UI Backend
 ```bash
-git clone https://github.com/rishiselvakumaran98/Poppins-clone.git
-cd Poppins-clone/backend
+git clone https://github.com/rishiselvakumaran98/agentic-ui-backend.git
+cd agentic-ui-backend
 ```
 
-### 2. Set Up Poppins Backend
+### 2. Set Up Agentic UI Backend
 ```bash
-# Install Python dependencies
-pip install -r requirements.txt
+# Install dependencies
+npm install
 
 # Configure OpenAI API key
 echo "OPENAI_API_KEY=your_api_key_here" > .env
+
+# (Optional) Choose a different port (default is 8000)
+# echo "PORT=8000" >> .env
+
+# Build TypeScript
+npm run build
 ```
 
-### 3. Start Poppins Backend Server
+### 3. Start Agentic UI Backend Server
 ```bash
-# From the Poppins-clone/backend directory
-uvicorn main:app --reload
+# From the agentic-ui-backend directory
+npm start
 ```
 
-The server will run at `http://localhost:8000`. Keep this terminal running.
+The server will run at `http://localhost:8000` by default. Keep this terminal running.
+
+> Running “client + server” together: the extension is the client (runs in Chrome), and the backend is the server (runs in your terminal). You run them side-by-side:
+> - Terminal A: `npm start` (backend)
+> - Chrome: load the `devtools-jit-dom` extension (client)
+>
+> If you change the backend port, update `API_BASE` in `devtools-jit-dom/panel.js` and `devtools-jit-dom/background.js`.
 
 ## Install Extension
 
@@ -51,8 +68,8 @@ The server will run at `http://localhost:8000`. Keep this terminal running.
 2. Open DevTools → **JIT Objectives** tab
 3. Click **🔮 Induce Objectives from Page Context**
    - Extension captures screenshot + page text
-   - Sends to Poppins backend at `http://localhost:8000/induce`
-   - Displays generated objective cards
+    - Sends to Agentic UI Backend at `http://localhost:8000/induce`
+    - Displays an inferred objective (compatibility response)
 
 ### Work with Experts
 1. Click any objective card
@@ -79,12 +96,15 @@ The server will run at `http://localhost:8000`. Keep this terminal running.
 - **`content.js`**: Enhanced DOM labeling with GPT-4V-Act multi-rect detection
 - **`background.js`**: Message routing between panel and content script
 
-### Backend Integration (Poppins)
-- **POST `/induce`**: Context → Objectives
-- **POST `/generate_experts`**: Objective → Expert personas
-- **POST `/get_expert_feedback`**: Expert → Detailed feedback
-- **POST `/generate_tool_design`**: Objective → Tool concepts
-- **POST `/generate_tool_code`**: Tool → Executable HTML/JS
+### Backend Integration (Agentic UI Backend)
+- **POST `/router`**: Context → intent + proactive widget decisions
+- **POST `/induce`**: Context → objectives (compatibility endpoint used by the DevTools panel)
+- **POST `/widget/generate`**: Generate widgets from inferred intent
+- **POST `/widget/generate-specific`**: Generate a specific widget type (timeline/map/summary/chart/datatable)
+- **POST `/state`**: Update current UI state
+- **POST `/feedback`**: Log feedback
+
+> Note: The DevTools panel currently still contains legacy “experts/tools” calls (`/generate_experts`, `/generate_tool_design`, `/generate_tool_code`, `/get_expert_feedback`). Those endpoints are not provided by `agentic-ui-backend`.
 
 ### Enhanced Features
 - **Multi-rect detection**: Handles elements spanning multiple lines (links, text)
@@ -95,9 +115,9 @@ The server will run at `http://localhost:8000`. Keep this terminal running.
 ## Troubleshooting
 
 ### Backend Connection Errors
-- Ensure Poppins backend is running: `uvicorn main:app --reload`
-- Check `http://localhost:8000/docs` to verify server is accessible
-- Verify OpenAI API key is set in `backend/.env`
+- Ensure Agentic UI Backend is running: `npm start`
+- Check `http://localhost:8000/health` to verify server is accessible
+- Verify OpenAI API key is set in `agentic-ui-backend/.env`
 
 ### No Objectives Generated
 - Check browser console (F12 → Console) for errors

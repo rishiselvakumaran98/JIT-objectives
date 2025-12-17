@@ -6,6 +6,7 @@ const errorMsg = document.getElementById('errorMsg');
 const induceBtn = document.getElementById('induceBtn');
 const markBtn = document.getElementById('markBtn');
 const unmarkBtn = document.getElementById('unmarkBtn');
+const refreshBtn = document.getElementById('refreshBtn'); // New button
 const induceView = document.getElementById('induceView');
 const objectivesView = document.getElementById('objectivesView');
 const detailView = document.getElementById('detailView');
@@ -75,10 +76,17 @@ async function captureContext() {
   };
 }
 
-// Induce objectives
-induceBtn.addEventListener('click', async () => {
+// Reusable Induction Logic
+async function induceObjectives() {
   try {
     induceBtn.disabled = true;
+    refreshBtn.disabled = true;
+
+    // Clear previous views if refreshing
+    state.objectives = [];
+    objectivesView.innerHTML = '<span class="loading">Analyzing new context...</span>';
+    showView(objectivesView); // Switch to list view immediately to show loading state
+
     setStatus('Capturing context...');
     state.context = await captureContext();
 
@@ -99,10 +107,17 @@ induceBtn.addEventListener('click', async () => {
     console.error(err);
     setError(err.message);
     setStatus('Error');
+    // Go back to start if failed
+    showView(induceView);
   } finally {
     induceBtn.disabled = false;
+    refreshBtn.disabled = false;
   }
-});
+}
+
+// Event Listeners
+induceBtn.addEventListener('click', induceObjectives);
+refreshBtn.addEventListener('click', induceObjectives);
 
 function renderObjectives() {
   objectivesView.innerHTML = '<h2 style="font-size:13px;margin:0 0 8px;font-weight:600;">Select an Objective</h2>';

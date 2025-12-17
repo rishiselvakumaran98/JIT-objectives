@@ -1,59 +1,270 @@
 <!DOCTYPE html>
 <html>
+
 <head>
   <meta charset="UTF-8" />
   <title>JIT Objectives Panel</title>
   <style>
-    * { box-sizing: border-box; }
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column; background: #f9fafb; }
-    .header { padding: 12px; border-bottom: 1px solid #e5e7eb; background: white; }
-    .header h1 { font-size: 16px; margin: 0; color: #7c3aed; font-weight: bold; }
-    .header p { font-size: 10px; color: #9ca3af; margin: 2px 0 0; }
-    .status { font-size: 10px; color: #7c3aed; margin-top: 4px; }
-    .main { flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-    button { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; background: white; cursor: pointer; font-size: 12px; font-weight: 500; transition: all 0.2s; }
-    button:hover:not(:disabled) { background: #f3f4f6; border-color: #7c3aed; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.primary { background: #7c3aed; color: white; border-color: #7c3aed; }
-    button.primary:hover:not(:disabled) { background: #6d28d9; }
-    .card { background: white; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; cursor: pointer; transition: all 0.2s; }
-    .card:hover { border-color: #7c3aed; box-shadow: 0 2px 4px rgba(124,58,237,0.1); }
-    .card h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
-    .card p { margin: 0; font-size: 11px; color: #6b7280; line-height: 1.4; }
-    .weight { display: inline-block; background: #ede9fe; color: #7c3aed; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600; }
-    .tabs { display: flex; gap: 8px; }
-    .tabs button { flex: 1; }
-    .tabs button.active { background: #7c3aed; color: white; }
-    .back-btn { font-size: 11px; color: #6b7280; background: none; border: none; padding: 4px 0; text-align: left; }
-    .back-btn:hover { color: #111827; }
-    .selected-obj { background: #f3e8ff; border: 1px solid #c4b5fd; padding: 10px; border-radius: 6px; }
-    .selected-obj h3 { margin: 0 0 4px; font-size: 12px; color: #5b21b6; }
-    .selected-obj p { margin: 0; font-size: 11px; color: #7c3aed; }
-    .detail-view { background: white; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; flex: 1; display: flex; flex-direction: column; }
-    .detail-header { padding: 10px 12px; background: #eff6ff; border-bottom: 1px solid #bfdbfe; display: flex; justify-content: space-between; align-items: center; }
-    .detail-header h3 { margin: 0; font-size: 12px; color: #1e40af; font-weight: 600; }
-    .detail-header button { padding: 4px 8px; font-size: 10px; }
-    .detail-content { flex: 1; padding: 12px; overflow-y: auto; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
-    .tool-frame { width: 100%; height: 400px; border: none; background: #f9fafb; }
-    .expert-border { border-left: 4px solid #3b82f6; }
-    .tool-border { border-left: 4px solid #14b8a6; }
-    .loading { color: #9ca3af; font-style: italic; }
-    .utility-bar { display: flex; gap: 8px; margin-bottom: 12px; }
-    .error { color: #dc2626; font-size: 11px; margin-top: 8px; }
-    #apiKeyInput { width: 100%; padding: 6px; font-size: 11px; border: 1px solid #d1d5db; border-radius: 4px; }
-    .hidden { display: none; }
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #f9fafb;
+    }
+
+    .header {
+      padding: 12px;
+      border-bottom: 1px solid #e5e7eb;
+      background: white;
+    }
+
+    .header h1 {
+      font-size: 16px;
+      margin: 0;
+      color: #7c3aed;
+      font-weight: bold;
+    }
+
+    .header p {
+      font-size: 10px;
+      color: #9ca3af;
+      margin: 2px 0 0;
+    }
+
+    .status {
+      font-size: 10px;
+      color: #7c3aed;
+      margin-top: 4px;
+    }
+
+    .main {
+      flex: 1;
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    button {
+      padding: 8px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      background: white;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+
+    button:hover:not(:disabled) {
+      background: #f3f4f6;
+      border-color: #7c3aed;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: #7c3aed;
+      color: white;
+      border-color: #7c3aed;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #6d28d9;
+    }
+
+    .card {
+      background: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .card:hover {
+      border-color: #7c3aed;
+      box-shadow: 0 2px 4px rgba(124, 58, 237, 0.1);
+    }
+
+    .card h3 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 11px;
+      color: #6b7280;
+      line-height: 1.4;
+    }
+
+    .weight {
+      display: inline-block;
+      background: #ede9fe;
+      color: #7c3aed;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tabs button {
+      flex: 1;
+    }
+
+    .tabs button.active {
+      background: #7c3aed;
+      color: white;
+    }
+
+    .back-btn {
+      font-size: 11px;
+      color: #6b7280;
+      background: none;
+      border: none;
+      padding: 4px 0;
+      text-align: left;
+    }
+
+    .back-btn:hover {
+      color: #111827;
+    }
+
+    .selected-obj {
+      background: #f3e8ff;
+      border: 1px solid #c4b5fd;
+      padding: 10px;
+      border-radius: 6px;
+    }
+
+    .selected-obj h3 {
+      margin: 0 0 4px;
+      font-size: 12px;
+      color: #5b21b6;
+    }
+
+    .selected-obj p {
+      margin: 0;
+      font-size: 11px;
+      color: #7c3aed;
+    }
+
+    .detail-view {
+      background: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      overflow: hidden;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .detail-header {
+      padding: 10px 12px;
+      background: #eff6ff;
+      border-bottom: 1px solid #bfdbfe;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .detail-header h3 {
+      margin: 0;
+      font-size: 12px;
+      color: #1e40af;
+      font-weight: 600;
+    }
+
+    .detail-header button {
+      padding: 4px 8px;
+      font-size: 10px;
+    }
+
+    .detail-content {
+      flex: 1;
+      padding: 12px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+
+    .tool-frame {
+      width: 100%;
+      height: 400px;
+      border: none;
+      background: #f9fafb;
+    }
+
+    .expert-border {
+      border-left: 4px solid #3b82f6;
+    }
+
+    .tool-border {
+      border-left: 4px solid #14b8a6;
+    }
+
+    .loading {
+      color: #9ca3af;
+      font-style: italic;
+    }
+
+    .utility-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .error {
+      color: #dc2626;
+      font-size: 11px;
+      margin-top: 8px;
+    }
+
+    #apiKeyInput {
+      width: 100%;
+      padding: 6px;
+      font-size: 11px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+    }
+
+    .hidden {
+      display: none;
+    }
   </style>
 </head>
+
 <body>
   <div class="header">
     <h1>JIT Objectives</h1>
     <p>Just-In-Time Objective Induction</p>
     <div id="statusBar" class="status"></div>
   </div>
-  
+
   <div class="main" id="mainContent">
     <!-- Utility bar with Mark/Unmark buttons (always visible) -->
     <div class="utility-bar">
+      <button id="refreshBtn" title="Re-induce objectives from current screen">🔄 Refresh</button>
+      <div style="flex:1"></div> <!-- Spacer -->
       <button id="markBtn" title="Label actionable elements on page">🏷️ Mark Page</button>
       <button id="unmarkBtn" title="Remove labels">✖️ Unmark</button>
     </div>
@@ -72,10 +283,12 @@
   </div>
 
   <!-- React & Babel for Generative Tools -->
-  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- React & Babel for Generative Tools -->
+  <script src="libs/react.js"></script>
+  <script src="libs/react-dom.js"></script>
+  <script src="libs/babel.js"></script>
 
   <script src="panel.js"></script>
 </body>
+
 </html>

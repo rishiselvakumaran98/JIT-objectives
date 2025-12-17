@@ -8,7 +8,11 @@
       "resources": [
         "libs/react.js",
         "libs/react-dom.js",
-        "libs/babel.js"
+        "libs/babel.js",
+        "libs/react.production.min.js",
+        "libs/react-dom.production.min.js",
+        "react-renderer.js",
+        "widget-templates.js"
       ],
       "matches": [
         "<all_urls>"
@@ -33,7 +37,8 @@
         "<all_urls>"
       ],
       "js": [
-        "content.js"
+        "content.js",
+        "chatbot.js"
       ],
       "run_at": "document_idle"
     }
